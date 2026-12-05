@@ -12,6 +12,7 @@ option(XT_FW_JSON        "Build the JSON page runtime (manifest parsing is alway
 # shared copy (recommended: reuse it from the UI layer too).
 set(XT_FW_CJSON_TARGET "cJSON" CACHE STRING "Existing cJSON CMake target to reuse")
 set(XT_FW_CJSON_DIR    ""      CACHE PATH   "cJSON source dir (cJSON.c / cJSON.h)")
+set(XT_FW_CJSON_INCLUDE_DIR "" CACHE PATH   "cJSON header dir (needed when reusing a target)")
 
 set(XT_FW_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/common
@@ -39,18 +40,28 @@ endif()
 
 # --- resolve cJSON (always required) ---------------------------------------
 set(XT_FW_CJSON_LIB "")
-if(XT_FW_CJSON_TARGET AND TARGET ${XT_FW_CJSON_TARGET})
-    set(XT_FW_CJSON_LIB ${XT_FW_CJSON_TARGET})
-elseif(XT_FW_CJSON_DIR)
+# Accept the common target names so a plain add_subdirectory(cJSON) just works
+# (upstream DaveGamble/cJSON builds a target named `cjson`).
+set(_XT_FW_CJSON_FROM_TARGET OFF)
+foreach(_cand ${XT_FW_CJSON_TARGET} cJSON cjson cJSON-static cjson-static)
+    if(_cand AND TARGET ${_cand})
+        set(XT_FW_CJSON_LIB ${_cand})
+        set(_XT_FW_CJSON_FROM_TARGET ON)
+        break()
+    endif()
+endforeach()
+
+if(NOT XT_FW_CJSON_LIB AND XT_FW_CJSON_DIR)
     add_library(xt_fw_cjson STATIC ${XT_FW_CJSON_DIR}/cJSON.c)
     target_include_directories(xt_fw_cjson PUBLIC ${XT_FW_CJSON_DIR})
     set(XT_FW_CJSON_LIB xt_fw_cjson)
-elseif(XT_FW_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/vendor/cJSON/cJSON.c)
+elseif(NOT XT_FW_CJSON_LIB AND XT_FW_BUILD_TESTS
+       AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/vendor/cJSON/cJSON.c)
     # Test-only copy so this repository's suite builds offline; never installed.
     add_library(xt_fw_cjson STATIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/vendor/cJSON/cJSON.c)
     target_include_directories(xt_fw_cjson PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/vendor/cJSON)
     set(XT_FW_CJSON_LIB xt_fw_cjson)
-else()
+elseif(NOT XT_FW_CJSON_LIB)
     include(FetchContent)
     FetchContent_Declare(cjson
         URL https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz)
@@ -68,6 +79,20 @@ target_include_directories(xt_app_framework PUBLIC ${XT_FW_INCLUDE_DIRS})
 target_compile_options(xt_app_framework PRIVATE -Wall -Wextra -Werror)
 # PRIVATE: for a static library CMake still propagates this to final linkers.
 target_link_libraries(xt_app_framework PRIVATE ${XT_FW_CJSON_LIB})
+
+# Reusing an existing target often gives no include dirs (upstream cJSON does
+# not export them), so accept an explicit header directory.
+if(_XT_FW_CJSON_FROM_TARGET)
+    if(XT_FW_CJSON_INCLUDE_DIR)
+        target_include_directories(xt_app_framework PRIVATE ${XT_FW_CJSON_INCLUDE_DIR})
+    else()
+        get_target_property(_cjson_incs ${XT_FW_CJSON_LIB} INTERFACE_INCLUDE_DIRECTORIES)
+        if(NOT _cjson_incs)
+            message(WARNING "xt_app_framework: reusing target '${XT_FW_CJSON_LIB}' "
+                            "which exports no include dirs; set XT_FW_CJSON_INCLUDE_DIR")
+        endif()
+    endif()
+endif()
 
 if(XT_FW_BUILD_TESTS AND NOT XT_FW_JSON)
     message(WARNING "xt_app_framework: test suite requires XT_FW_JSON=ON; "

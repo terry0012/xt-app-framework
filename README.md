@@ -92,8 +92,10 @@ git submodule add git@github.com:terry0012/xt-app-framework.git frameworks/xt-ap
 
 ```cmake
 set(XT_FW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-add_subdirectory(third_party/cJSON)      # provides the target cJSON
-add_subdirectory(frameworks/xt-apps)     # reuses it (XT_FW_CJSON_TARGET)
+add_subdirectory(third_party/cJSON)      # provides the target cjson
+# cJSON upstream exports no include dirs, so point at its headers:
+set(XT_FW_CJSON_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cJSON)
+add_subdirectory(frameworks/xt-apps)     # reuses the target (cJSON/cjson/...)
 target_link_libraries(your_app PRIVATE xt_app_framework)
 ```
 
