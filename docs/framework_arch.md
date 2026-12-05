@@ -1,0 +1,152 @@
+# 应用框架总体架构 V1
+
+> 状态：**Draft，待确认**。日期 2026-12-03。
+> 配套文档：[PMS](pms.md)、[AMS](ams.md)、[WMS](wms.md)、[应用包格式](app_package_format.md)、[代码规范](coding_style.md)。
+
+## 1. 目标与功能说明
+
+把本机的应用 UI 原型重构成一个**通用应用框架**：应用以**包**（目录 + `manifest.json` + 页面文件）形式存在，框架负责发现、校验、运行、窗口与生命周期的通用管理，业务能力通过 **Feature** 接口暴露。
+
+核心不变量：
+
+- 新增一个纯 JSON 应用包即可加载/注册/枚举/注销；**不需要新 C 文件**。
+- `frameworks/**` **不依赖任何 UI 工具库**（不 include `lvgl/`，不出现 `lv_` 符号）。UI 工具库只是两个注册点背后的一个后端实现。
+- 数据绑定使用通用 object/array **Value 树**；列表、图标映射、颜色等业务表现由 JSON 声明，运行时不写业务字段名。
+
+## 2. 分层与依赖方向
+
+```mermaid
+flowchart BT
+    HAL[sdk/hal 文件·目录·时间] --> PMS
+    HAL --> AMS
+    PMS[frameworks/pms 发现·校验·目录] --> AMS
+    PMSv[PMS → runtime.validate] --> RT
+    AMS[frameworks/ams 实例·生命周期·前台栈] -->|生命周期事件| WMS
+    AMS -->|create/start/pause/stop/destroy| RT
+    RT[frameworks/runtimes 按 appType 注册] -->|调用能力| FEAT[frameworks/feature 能力代理]
+    RT -->|创建控件| WIDGET[xt_widget_ops_t]
+    RT -->|挂进窗口内容| WMS
+    WMS[frameworks/wms token·窗口·三态可见性] -->|注册后端| WMB[xt_wm_backend_t]
+    WIDGET -->|实现| UIW[ui/backend 控件后端]
+    WMB -->|实现| UIM[ui/backend 窗口后端]
+    UIW --> TK[UI 工具库 lvgl]
+    UIM --> TK
+```
+
+依赖只向下：`frameworks/**` 认识 `sdk/hal`，不认识 `ui/`，更不认识任何 UI 工具库。
+
+**各层职责（一句话）**：
+
+| 层 | 职责 | 不负责 |
+|---|---|---|
+| `common` | 错误报告、通用 Value 树、严格 JSON 解码 | — |
+| `pms` | 发现包目录、校验清单、维护 catalog | 创建控件、运行应用 |
+| `ams` | 应用实例生命周期 + **前台栈权威** | 窗口管理、绘制 |
+| `wms` | token/窗口/三态可见性/z序/输入开关 | 应用生命周期 |
+| `feature` | 受控能力代理（注册/调用） | 业务实现 |
+| `runtimes` | 按 `appType` 执行包内容（JSON 等） | 窗口、生命周期、能力实现 |
+| `ui/backend`（未来） | 窗口后端的具体 UI 实现 | 框架语义 |
+
+## 3. 一次完整启动的数据流
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant A as AMS
+    participant P as PMS
+    participant R as Runtime(JSON)
+    participant W as WMS
+    participant B as 窗口后端(lvgl)
+    participant F as Feature
+
+    U->>A: 点击 launcher 图标
+    A->>P: xt_pms_find("com.xt.launcher")
+    P-->>A: pkg
+    A->>W: token + window(APPLICATION)
+    W->>B: window_create → content 容器
+    A->>R: xt_runtime_find(pkg.appType) → create(pkg, intent, content, host)
+    R->>W: 用 content 建控件树(经 xt_widget_ops_t)
+    A->>R: start / resume
+    R->>F: 查数据 feature("calllog.entries")
+    F-->>R: 通用 Value 数组
+    R->>W: 更新列表控件
+    U->>R: 点击某行
+    R->>F: invoke("calllog.open")
+    F-->>R: 结果 Value
+    A->>R: back → back_pressed / finish
+    A->>W: 窗口 GONE → remove
+    A->>R: pause / stop / destroy
+```
+
+## 4. 关键设计决策
+
+### 4.1 头文件引用：单一 include 根
+
+`frameworks/` 内部**禁止 `../` 相对路径**。每个头文件以**裸文件名**引用同级与跨层头：
+
+```c
+#include "xt_fw_types.h"     /* common */
+#include "xt_pkg.h"          /* pms 层头，跨层也裸名 */
+```
+
+构建时把所有框架子目录加入 include 路径（一份统一列表），include 顺序不依赖物理目录。这让 `frameworks/ams`、`frameworks/pms`、`frameworks/wms` 可以各自独立出仓（它们互相只认裸文件名，不认 `../../`）。
+
+独立出仓约定：`ams` 依赖 `common`、`runtimes`、`pms`（pkg）、`wms`；`pms` 依赖 `common`、`runtimes`、`feature`；`wms` 依赖 `common`。每个仓库自带 `README.md` 说明依赖的兄弟仓库与版本。
+
+### 4.2 WMS/AMS 与 UI 工具库的同步：screen 上下文由 WMS 统一分发
+
+UI 工具库（LVGL）的**屏/容器句柄**只经一个口子出入：WMS 的窗口后端。
+
+- **WMS 后端**在 `window_create` 时通过 UI 工具库申请/创建窗口承载（`screen` 或容器），返回不透明 `void * content`。
+- **AMS 启动应用**时，从 WMS 的窗口取 `content`（`xt_wm_window_content()`），把它作为 `create(pkg, intent, content, host)` 的第三个参数传给 runtime；runtime 只把 `content` 当不透明容器，把控件挂进去。
+- **同步点**：`content` 由 WMS 持有并生命周期管理（窗口 remove 时销毁），AMS/runtime 都只引用不拥有。UI 工具库的 `screen` 不会在任何其他层出现。
+
+```mermaid
+flowchart LR
+    A[AMS] -->|create(..., content, ...)| R[runtime]
+    A -->|add_window| W[WMS]
+    W -->|window_create| B[窗口后端]
+    B -->|screen/content| W
+    W -->|window_content| A
+    A -->|content| R
+    R -->|widget_ops → content| UIW[控件后端]
+```
+
+### 4.3 前端栈权威
+
+AMS 的 `xt_ams_top()` / `xt_ams_depth()` / 实例状态是系统唯一权威。WMS 的窗口可见性由 AMS 生命周期事件驱动，不独立决定前台。
+
+### 4.4 命名
+
+C 接口一律 `xt_` 前缀、`xt_<模块>_<动作>_<对象>`；不照搬任何参考实现的 C++/Binder 命名。
+
+## 5. 本期实现范围
+
+| 项 | 本期 |
+|---|---|
+| 目录包 + manifest 校验 + features/permissions 记录 | 实现 |
+| AMS 前台栈 + 生命周期（同步单线程） | 实现 |
+| WMS token/窗口/三态/lite 模式 | 实现 |
+| JSON runtime（表达式→Value、状态树、属性绑定、动作链） | 实现 |
+| Feature 基本骨架（注册/查找/同步调用） | 实现 |
+| UI 后端（窗口承载 + 控件） | 实现（`ui/`） |
+| `.xpk` 归档、签名校验、下载安装 | 不实现 |
+| 应用内多页导航 | 只留骨架 |
+| 多窗口同时可见、焦点策略 | 不实现（沿用单前台） |
+| 权限强制 | 不实现（只记录） |
+
+## 6. 目录约定
+
+```
+frameworks/
+├── common/        # xt_fw_types, xt_val, xt_json_strict
+├── pms/           # 包发现/校验/目录 + xt_pkg 句柄
+├── ams/           # 应用实例生命周期 + 前台栈
+├── wms/           # 窗口 token/窗口/可见性/z序
+├── feature/       # 能力代理注册表
+├── runtimes/      # runtime 注册表 (xt_runtime.h)
+│   └── json/      # JSON runtime（xt_json_*、xt_widget_ops）
+ui/
+├── wm/lvgl/       # WMS 窗口后端（屏/容器）
+└── widget/lvgl/   # xt_widget_ops_t 控件后端（列表复用 xt_recycler）
+```

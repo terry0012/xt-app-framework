@@ -1,0 +1,13 @@
+{"format_version":1,
+ "state":{"filter":{"type":"int32","initial":-1}},
+ "view":{"kind":"column","children":[
+   {"kind":"label","text":"@string/calllog_title"},
+   {"kind":"list","id":"calls",
+    "source":{"$feature":"phone.calllog.entries"},
+    "on":{"select":{"$call":"phone.calllog.open"}},
+    "row":{"kind":"row","children":[
+      {"kind":"label","text":{"$item":"name"}},
+      {"kind":"label","text":{"$item":"number"}},
+      {"kind":"label","text":"missed","alert":{"$item":"missed"}}
+    ]}}
+ ]}}
