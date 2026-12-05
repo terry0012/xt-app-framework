@@ -254,7 +254,9 @@ static xt_rt_app_t * json_create(const xt_pkg_t * pkg, const xt_intent_t * inten
     ctx.symbol_cb = s_symbol_cb;
 
     const xt_val_t * view = xt_val_obj_get(app->page, "view");
-    app->root = build_node(app, view, NULL, &ctx);
+    /* Build into the window content so WMS visibility applies to the page.
+     * A backend may treat a NULL parent as "its own root". */
+    app->root = build_node(app, view, (xt_widget_t *)app->content, &ctx);
     return (xt_rt_app_t *)app;
 }
 

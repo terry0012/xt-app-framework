@@ -150,3 +150,62 @@ ui/
 ├── wm/lvgl/       # WMS 窗口后端（屏/容器）
 └── widget/lvgl/   # xt_widget_ops_t 控件后端（列表复用 xt_recycler）
 ```
+## 7. Runtime 能力边界：JSON 与脚本（JS/WASM）
+
+框架不绑定某一种"应用实现语言"。`xt_runtime_t` 是唯一的接入点，`appType`
+决定用哪个 runtime。当前实现两种，将来可加更多：
+
+| appType  | runtime | 形态 | 状态 |
+|---|---|---|---|
+| `JSON`   | `runtimes/json`   | 声明式页面 + 绑定 + 事件→动作 | 已实现 |
+| `NATIVE` | `runtimes/native` | 固件内置 C 应用 | 已实现 |
+| `JS`/`WASM` | 规划中 | 通用脚本/字节码虚拟机 | 未实现 |
+
+### 7.1 JSON runtime 能做什么
+
+- **展示结构**：`container / row / column / label / button / input / list`
+  的树形嵌套；列表行由数据源驱动，行内可用 `$item` 绑定字段。
+- **数据绑定**（单向求值，数据变化→重新求值）：
+  `$state`、`$item`、`$feature`、`$text`、`$lit`、`$coalesce`。
+- **事件→动作**：`click / select / change` 触发 feature 调用、状态更新、
+  列表刷新；动作由 runtime 执行，页面不持有代码。
+- **内容表现**：样式令牌（尺寸/间距/颜色/可见性/alert 等）由 UI 后端解释；
+  业务表现（方向→图标、未接标红、姓名回退号码）通过 `$map`/`$coalesce`
+  在 JSON 内声明，runtime 不出现业务字段名。
+- **能力调用**：经 Feature Broker 调用宿主注册的 C 能力，参数/返回值均为
+  通用 `xt_val_t`。
+
+### 7.2 JSON runtime 不做（也不应该做）
+
+- 任意控制流：循环、递归、用户自定义函数、异常/错误处理链。
+- 复杂状态机、协议交互、定时编排、并发/异步组合。
+- 自定义绘制、复杂动画脚本、像素级布局。
+- 真正的双向绑定（视图修改自动回写任意表达式）；当前是"事件→显式动作"。
+
+一旦开始给 JSON 加 `if / for / function / await`，它就在重造一个劣质 JS：
+语法会长成脚本语言、工具链却缺失，体积和可维护性都劣化。这不是演进方向。
+
+### 7.3 为什么这样切
+
+- **声明式页面覆盖大多数场景**：列表/详情/表单/设置页，本质是"取数据、
+  摆控件、点一下调能力"。这类用 JSON 表达最短、最安全、可热更新。
+- **复杂业务需要真正的运行时**：拨号状态机、SIP 信令、动画脚本、算法，
+  用脚本/字节码更自然，且能做双向调用（脚本调宿主能力，宿主回调脚本）。
+- **两者共享同一套上层**：PMS 扫描/校验、AMS 前台栈、WMS 窗口、Feature
+  Broker 对 runtime 一视同仁。切换 runtime 不改动上层，也不改动应用包格式
+  的公共部分（manifest / feature 契约）。
+
+### 7.4 共存与选择判据
+
+- 默认用 JSON runtime；满足以下任一条时，改用脚本 runtime（JS/WASM）：
+  需要条件分支之外的循环/递归；需要长期驻留的状态机；需要多次异步往返；
+  需要自定义绘制或复杂动画；页面逻辑已经出现大量"伪状态变量"。
+- 两种 runtime 可以同进程共存，按 `appType` 分发；前台仍由 AMS 唯一裁决。
+- 脚本 runtime 的能力边界必须复用 Feature Broker，不允许绕过 PMS/AMS/WMS
+  直接访问 UI 或系统接口。
+
+### 7.5 反模式
+
+- 在 JSON 里塞入越来越复杂的表达式/控制结构（演变成 DSL）。
+- 为单个应用新增 C 字段 reader 或页面胶水（业务应在 JSON + feature 中）。
+- 脚本 runtime 直接持有 LVGL 对象或绕过 WMS 建窗口。
