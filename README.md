@@ -81,13 +81,13 @@ See [docs/testing.md](docs/testing.md).
 Vendor as a git submodule and add its include dirs + static library:
 
 ```sh
-git submodule add <this-repo-url> frameworks/xt-app-framework
+git submodule add <this-repo-url> frameworks/xt-apps
 ```
 
 ```cmake
 set(XT_FW_EMBED_PLATFORM OFF CACHE BOOL "" FORCE)   # host provides HAL
 set(XT_FW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
-add_subdirectory(frameworks/xt-app-framework)
+add_subdirectory(frameworks/xt-apps)
 target_link_libraries(your_app PRIVATE xt_app_framework)
 ```
 
