@@ -4,7 +4,7 @@
 
 ## 1. 为什么需要单独一套
 
-`frameworks/**` 的核心不变量是**不依赖任何 UI 工具库**。仓库自带的 Unity
+本仓库 的核心不变量是**不依赖任何 UI 工具库**。仓库自带的 Unity
 （`third_party/lvgl/tests/unity`）通过 `unity_support.h` 包含 `lvgl.h`，必须链接
 LVGL/SDL 才能编译。如果框架测试也用它，"框架不依赖 LVGL" 就无法被测试本身证明。
 
@@ -12,9 +12,9 @@ LVGL/SDL 才能编译。如果框架测试也用它，"框架不依赖 LVGL" 就
 
 | 维度 | 仓库其它测试 | 框架测试 |
 |---|---|---|
-| 断言/运行器 | `third_party/lvgl/tests/unity` | `tests/frameworks/xt_unittest.h`（无外部依赖） |
-| 链接 | `COMMON_LIBS`（含 lvgl/SDL） | 仅框架源 + cJSON + Linux HAL |
-| 构建 | `tests/CMakeLists.txt` + CTest | `tests/frameworks/run.sh` |
+| 断言/运行器 | `third_party/lvgl/tests/unity` | `tests/xt_unittest.h`（无外部依赖） |
+| 链接 | `COMMON_LIBS`（含 lvgl/SDL） | 仅模块源码 + cJSON（POSIX） |
+| 构建 | `tests/CMakeLists.txt` + CTest | `tests/run.sh` |
 | 写法 | Unity | **完全一致**（见 §3） |
 
 两者 API 名称一致（`UNITY_BEGIN`/`RUN_TEST`/`UNITY_END`、`TEST_ASSERT_*`、`setUp`/`tearDown`），
@@ -23,10 +23,9 @@ LVGL/SDL 才能编译。如果框架测试也用它，"框架不依赖 LVGL" 就
 ## 2. 目录与文件
 
 ```
-tests/frameworks/
+tests/
 ├── xt_unittest.h       # 轻量断言/运行器（无 lvgl 依赖）
 ├── xt_fakes.h/.c       # 共享 fake：WMS/widget 后端、calllog feature、bringup/teardown
-├── xt_test_os.c        # 共享平台桩：静默 os_log
 ├── run.sh              # 构建并运行本目录全部 test_*.c
 ├── test_xt_common.c    # 值树 + 严格解码
 ├── test_xt_pms.c       # 扫描/native 注册/查找/enabled/安全读
@@ -93,17 +92,17 @@ int main(void)
 ## 5. 运行
 
 ```sh
-tests/frameworks/run.sh                 # 构建并运行全部
-tests/frameworks/run.sh test_xt_load.c  # 只跑一个
+tests/run.sh                 # 构建并运行全部
+tests/run.sh test_xt_load.c  # 只跑一个
 ```
 
 `run.sh` 以 `-std=c99 -Wall -Wextra -Werror` 编译每个 `test_*.c`，链接全部
-`frameworks/**/*.c` + `cJSON` + Linux HAL，逐个执行；任一失败则整体退出码非零。
+各模块 `*.c` + `cJSON`，逐个执行；任一失败则整体退出码非零。
 需要在仓库根目录运行（示例包路径为相对路径 `examples/apps`）。
 
 ## 6. 与 LVGL Unity 测试的边界
 
-- **框架层（`frameworks/**`）** → 本规范的轻量 harness，`tests/frameworks/`。
+- **框架层（本仓库）** → 本规范的轻量 harness，`tests/`。
 - **UI / 集成层（`ui/**`，涉及真实 LVGL 绘制）** → 继续用仓库 Unity +
   `tests/CMakeLists.txt`，因为这类测试本就需要 LVGL。
 - 两套互不替代：框架测试证明"逻辑正确且不依赖 UI 库"，UI 测试证明"真实绘制正确"。

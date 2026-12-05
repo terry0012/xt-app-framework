@@ -7,10 +7,12 @@
  */
 
 #include "xt_pkg_internal.h"
-#include "hal/hal_storage.h"
 
+#include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 /*********************
  *      DEFINES
@@ -144,15 +146,14 @@ xt_pkg_res_t xt_pkg_read(const xt_pkg_t * pkg, const char * relpath, void * buf,
     char abs_path[XT_PKG_ROOT_MAX + XT_PKG_PATH_MAX + 2];
     if(!resolve_path(pkg, relpath, abs_path, sizeof(abs_path))) return XT_PKG_DENIED;
 
-    const hal_storage_ops_t * ops = hal_storage_get_ops();
-    if(!ops || !ops->read_file) return XT_PKG_IO;
-    if(buf_size > UINT32_MAX) return XT_PKG_TOO_LARGE;
+    FILE * f = fopen(abs_path, "rb");
+    if(!f) return XT_PKG_NOT_FOUND;
 
-    uint32_t real = 0;
-    int rc = ops->read_file(abs_path, buf, (uint32_t)buf_size, &real);
-    if(out_len) *out_len = real;
-    if(rc == HAL_TRUNCATED) return XT_PKG_TOO_LARGE;
-    if(rc != HAL_OK) return XT_PKG_NOT_FOUND;
+    size_t n = fread(buf, 1, buf_size, f);
+    int extra = fgetc(f);
+    fclose(f);
+    if(out_len) *out_len = n;
+    if(extra != EOF) return XT_PKG_TOO_LARGE;   /* file bigger than the buffer */
     return XT_PKG_OK;
 }
 
@@ -161,7 +162,6 @@ bool xt_pkg_exists(const xt_pkg_t * pkg, const char * relpath)
     if(!pkg) return false;
     char abs_path[XT_PKG_ROOT_MAX + XT_PKG_PATH_MAX + 2];
     if(!resolve_path(pkg, relpath, abs_path, sizeof(abs_path))) return false;
-    const hal_storage_ops_t * ops = hal_storage_get_ops();
-    if(!ops || !ops->file_exists) return false;
-    return ops->file_exists(abs_path);
+    struct stat st;
+    return stat(abs_path, &st) == 0;
 }

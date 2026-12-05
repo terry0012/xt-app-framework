@@ -13,7 +13,6 @@
 #include "xt_feature.h"
 #include "xt_native_runtime.h"
 #include "xt_json_runtime.h"
-#include "hal/hal_storage.h"
 
 #include "xt_fakes.h"
 
@@ -122,9 +121,6 @@ void test_read_rejects_parent_traversal(void)
 
 int main(void)
 {
-    extern void hal_storage_linux_init(void);
-    hal_storage_linux_init();
-
     UNITY_BEGIN();
     RUN_TEST(test_scan_registers_disk_package);
     RUN_TEST(test_find_unknown_is_null);

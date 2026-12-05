@@ -19,8 +19,6 @@
 #include "xt_widget_ops.h"
 #include "xt_json_runtime.h"
 #include "xt_native_runtime.h"
-#include "hal/hal_storage.h"
-#include "os/os_api.h"
 
 #include "xt_fakes.h"
 
@@ -124,9 +122,6 @@ void test_list_select_invokes_feature_open(void)
 
 int main(void)
 {
-    extern void hal_storage_linux_init(void);
-    hal_storage_linux_init();
-
     UNITY_BEGIN();
     RUN_TEST(test_launcher_native_is_home_and_launchable);
     RUN_TEST(test_calllog_json_package_is_launchable);

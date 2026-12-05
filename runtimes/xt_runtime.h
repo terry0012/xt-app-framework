@@ -59,9 +59,6 @@ typedef struct {
 
     /** The application wants another package started. */
     bool (*request_start)(void * context, const xt_intent_t * intent);
-
-    /** Softkey labels or actions changed; the system bar must refresh. */
-    void (*softkeys_changed)(void * context);
 } xt_rt_host_t;
 
 /**

@@ -28,8 +28,6 @@ extern "C" {
 
 /** Max widgets per page. */
 #define XT_JSON_WIDGET_MAX   256
-/** Max softkeys. */
-#define XT_JSON_SOFTKEY_MAX  8
 /** Max state depth. */
 #define XT_JSON_STATE_DEPTH  XT_VAL_MAX_DEPTH
 
@@ -61,13 +59,6 @@ typedef struct {
     void * owner;                /* owning xt_json_app_t, for the event callback */
 } xt_json_widget_t;
 
-/** Softkey declaration from the page. */
-typedef struct {
-    char label[64];
-    char action[8];
-    bool visible;
-} xt_json_softkey_t;
-
 /**
  * A running JSON instance: the package, its page tree and the widget backend.
  * Owned by `xt_json_runtime.c`.
@@ -84,9 +75,6 @@ typedef struct xt_json_app {
     xt_json_widget_t widgets[XT_JSON_WIDGET_MAX];
     size_t widget_count;
     xt_widget_t * root;          /* top container built into content */
-
-    xt_json_softkey_t softkeys[XT_JSON_SOFTKEY_MAX];
-    size_t softkey_count;
 
     const xt_widget_ops_t * ops; /* widget backend in use */
     bool resumed;

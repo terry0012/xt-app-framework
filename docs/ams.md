@@ -122,7 +122,6 @@ typedef struct {
     bool  (*is_foreground)(void * context);
     void  (*request_finish)(void * context);
     bool  (*request_start)(void * context, const xt_intent_t * intent);
-    void  (*softkeys_changed)(void * context);
 } xt_rt_host_t;
 ```
 

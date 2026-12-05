@@ -1,6 +1,6 @@
 # xt-app-framework
 
-A small, UI-toolkit-independent application framework for embedded devices:
+A small application framework for embedded devices:
 
 ```
 PMS  (package manager)      scan / validate / catalog application packages
@@ -10,51 +10,45 @@ Runtime registry            one runtime per appType (JSON, native, ...)
 Feature broker              controlled capability calls returning a generic Value
 ```
 
-It carries **no LVGL / no UI dependency**. Rendering is delegated through two
-backend interfaces: `xt_wm_backend_t` (window) and `xt_widget_ops_t` (widgets).
-A UI toolkit (LVGL, or a fake in tests) registers those; the framework only
-talks to the abstractions.
+It has **no UI-toolkit dependency**: rendering is delegated through two
+interfaces — `xt_wm_backend_t` (windows) and `xt_widget_ops_t` (widgets). An
+LVGL backend (or a fake one in tests) registers those; the framework only talks
+to the abstractions.
 
-Applications come in two kinds:
-
-- **JSON packages** — a directory with `manifest.json` + page JSON, executed by
-  the built-in JSON runtime (`appType == "JSON"`).
-- **Native apps** — compiled in, registered from code with
-  `xt_pms_register_native(...)` and served by the native runtime
-  (`appType == "NATIVE"`).
+It has **no OS/HAL abstraction layer** either. Package storage uses plain POSIX
+(`fopen`/`fread`, `opendir`/`readdir`, `stat`), which Linux and NuttX both
+provide. Logging goes through `common/xt_log.h`, a no-op unless `XT_FW_DEBUG`
+is defined. There is nothing platform-specific to port.
 
 ## Layout
 
 ```
-frameworks/
-  common/     xt_fw_types  xt_val (arena value tree)  xt_json_strict (decoder)
-  pms/        xt_pkg  xt_pms
-  wms/        xt_wm
-  ams/        xt_ams
-  feature/    xt_feature
-  runtimes/   xt_runtime  json/ (xt_json_expr, xt_json_runtime, xt_widget_ops)
-              native/ (xt_native_runtime)
-platform/     hal/ hal_storage.h + hal_base.h + storage-only registry
-              os/  os_api.h (os_log only, used for warnings)
-              linux/ reference POSIX storage backend
-third_party/cJSON/   vendored, read-only (MIT)
-docs/         framework_arch / pms / ams / wms / app_package_format /
-              coding_style / testing
+common/      xt_fw_types  xt_val (arena value tree)  xt_json_strict  xt_log
+pms/         xt_pkg  xt_pms
+wms/         xt_wm
+ams/         xt_ams
+feature/     xt_feature
+runtimes/    xt_runtime
+  json/        xt_json_expr  xt_json_runtime  xt_widget_ops  xt_json_runtime.h
+  native/      xt_native_runtime
+third_party/cJSON/    vendored, read-only (MIT) — used only by runtimes/json
+docs/        framework_arch / pms / ams / wms / app_package_format /
+             coding_style / testing
 examples/apps/com.xt.calllog/   sample JSON package used by tests
-tests/frameworks/               Unity-style unit tests (no LVGL)
+tests/       Unity-style unit tests + fakes + harness (no LVGL)
 ```
 
-## Platform contract
+Module directories are their own include roots (`#include "xt_pms.h"`), so a
+host simply adds them to its include path — the repository imposes no extra
+`include/xtfw/` prefix layer.
 
-The framework needs only two things from the host:
+## Dependencies
 
-- `hal_storage_get_ops()` returning a `hal_storage_ops_t` with at least
-  `read_file`, `file_exists`, `dir_open/dir_next/dir_close`.
-- `os_log(level, tag, fmt, ...)` for diagnostics (can be a no-op).
-
-By default CMake embeds a minimal registry plus a Linux/POSIX storage backend
-(`XT_FW_EMBED_PLATFORM=ON`). On a product, set it `OFF` and compile your BSP's
-`hal_storage` implementation into the app instead.
+- Core (`common`, `pms`, `wms`, `ams`, `feature`) — none beyond libc/POSIX.
+- `runtimes/json` — cJSON (vendored here so the repo and its tests build
+  standalone; equal text).
+- Future runtimes (wasm, quickjs, …) are expected to be added as **optional
+  modules** with their own dependency, disabled by default.
 
 ## Build & test
 
@@ -64,29 +58,25 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-or, without CMake:
+or without CMake:
 
 ```sh
-tests/frameworks/run.sh              # builds & runs every test headless
-tests/frameworks/run.sh test_xt_load.c
+tests/run.sh                 # build & run every test headless
+tests/run.sh test_xt_load.c  # one test
 ```
 
-Tests are Unity-style (`setUp`/`tearDown`, `test_<behavior>`, `TEST_ASSERT_*`,
-`UNITY_BEGIN`/`RUN_TEST`/`UNITY_END`) but use a dependency-free harness
-(`tests/frameworks/xt_unittest.h`) so they prove the "no UI dependency" claim.
-See [docs/testing.md](docs/testing.md).
+Tests use a dependency-free Unity-style harness (`tests/xt_unittest.h`):
+`setUp`/`tearDown`, `test_<behavior>`, `TEST_ASSERT_*`, `UNITY_BEGIN` /
+`RUN_TEST` / `UNITY_END`. See [docs/testing.md](docs/testing.md).
 
 ## Using it from a host project
 
-Vendor as a git submodule and add its include dirs + static library:
-
 ```sh
-git submodule add <this-repo-url> frameworks/xt-apps
+git submodule add git@github.com:terry0012/xt-app-framework.git frameworks/xt-apps
 ```
 
 ```cmake
-set(XT_FW_EMBED_PLATFORM OFF CACHE BOOL "" FORCE)   # host provides HAL
-set(XT_FW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
+set(XT_FW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(frameworks/xt-apps)
 target_link_libraries(your_app PRIVATE xt_app_framework)
 ```
@@ -102,7 +92,7 @@ xt_ams_start_package("com.xt.launcher", &err);
 /* main loop */ xt_ams_pump(now_ms);
 ```
 
-Registering a runtime:
+Registering runtimes:
 
 ```c
 xt_native_runtime_register();       /* appType "NATIVE" */

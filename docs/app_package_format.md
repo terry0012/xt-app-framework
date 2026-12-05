@@ -95,8 +95,7 @@
 {
   "format_version": 1,
   "state": {"filter": {"type": "int32", "initial": -1, "min": -1, "max": 2}},
-  "view": { "...": "节点树（控件 kind/属性/绑定表达式）" },
-  "softkeys": [ { "...": "..." } ]
+  "view": { "...": "节点树（控件 kind/属性/绑定表达式）" }
 }
 ```
 

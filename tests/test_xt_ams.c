@@ -114,9 +114,6 @@ void test_stop_home_is_refused(void)
 
 int main(void)
 {
-    extern void hal_storage_linux_init(void);
-    hal_storage_linux_init();
-
     UNITY_BEGIN();
     RUN_TEST(test_start_single_app);
     RUN_TEST(test_start_unknown_package);

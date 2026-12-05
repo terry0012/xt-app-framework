@@ -48,7 +48,7 @@ extern "C" {
 /** Window type. Values keep traces readable. */
 typedef enum {
     XT_WIN_APPLICATION = 1,         /**< application main window, needs a token */
-    XT_WIN_SYSTEM = 1000,           /**< status bar, softkey bar */
+    XT_WIN_SYSTEM = 1000,           /**< system overlay, e.g. status bar */
     XT_WIN_TOAST = 1001,            /**< transient hint */
     XT_WIN_DIALOG = 1002,           /**< modal dialog */
 } xt_win_type_t;

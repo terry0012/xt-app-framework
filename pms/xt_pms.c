@@ -14,11 +14,12 @@
 #include "xt_json_strict.h"
 #include "xt_runtime.h"
 #include "xt_feature.h"
-#include "hal/hal_storage.h"
-#include "os/os_api.h"
+#include "xt_log.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
 /*********************
  *      DEFINES
@@ -101,7 +102,7 @@ static bool manifest_ok(struct xt_pkg * pkg, const char * dir_name, xt_err_t * e
         for(size_t k = 0; k < XT_PMS_KNOWN_KEY_COUNT; k++) {
             if(strcmp(key, XT_PMS_KNOWN_KEYS[k]) == 0) { known = true; break; }
         }
-        if(!known) OS_LOGW(XT_PMS_TAG, "manifest '%s': unknown field '%s' ignored", dir_name, key);
+        if(!known) XT_LOGW(XT_PMS_TAG, "manifest '%s': unknown field '%s' ignored", dir_name, key);
     }
 
     /* package: required, must equal the subdirectory name. */
@@ -238,12 +239,6 @@ bool xt_pms_init(const char * root)
 
 size_t xt_pms_scan(void)
 {
-    const hal_storage_ops_t * ops = hal_storage_get_ops();
-    if(!ops || !ops->dir_open || !ops->dir_next || !ops->dir_close || !ops->read_file) {
-        xt_err_set(&g_err, "E_HAL", NULL, "storage HAL not ready");
-        return 0;
-    }
-
     /* Remember previous enabled states by name across the rebuild. */
     char prev_name[XT_PMS_PKG_MAX][XT_PKG_NAME_MAX];
     bool prev_enabled[XT_PMS_PKG_MAX];
@@ -265,23 +260,26 @@ size_t xt_pms_scan(void)
     g_count = kept;
     xt_err_clear(&g_err);
 
-    void * handle = NULL;
-    if(ops->dir_open(g_root, &handle) != HAL_OK) {
+    DIR * dir = opendir(g_root);
+    if(!dir) {
         xt_err_set(&g_err, "E_IO", g_root, "cannot open package root");
         return 0;
     }
 
-    hal_storage_dirent_t dirent;
-    while(g_count < XT_PMS_PKG_MAX && ops->dir_next(handle, &dirent) == HAL_OK) {
-        if(!dirent.is_dir) continue;
+    struct dirent * ent;
+    while(g_count < XT_PMS_PKG_MAX && (ent = readdir(dir)) != NULL) {
+        if(ent->d_name[0] == '.') continue;              /* skip ".", "..", dotfiles */
 
         char pkg_root[XT_PKG_ROOT_MAX];
         size_t rl = strlen(g_root);
-        size_t nl = strlen(dirent.name);
+        size_t nl = strlen(ent->d_name);
         if(rl + 1 + nl >= sizeof(pkg_root)) continue;
         memcpy(pkg_root, g_root, rl);
         pkg_root[rl] = '/';
-        memcpy(pkg_root + rl + 1, dirent.name, nl + 1);
+        memcpy(pkg_root + rl + 1, ent->d_name, nl + 1);
+
+        struct stat st;
+        if(stat(pkg_root, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
 
         char manifest_path[XT_PKG_ROOT_MAX + 32];
         size_t ml = strlen(pkg_root);
@@ -292,25 +290,27 @@ size_t xt_pms_scan(void)
         struct xt_pkg * pkg = _xt_pkg_alloc();
         if(!pkg) break;
         memcpy(pkg->root, pkg_root, strlen(pkg_root) + 1);
-        memcpy(pkg->name, dirent.name, strlen(dirent.name) + 1);
+        memcpy(pkg->name, ent->d_name, strlen(ent->d_name) + 1);
 
-        uint32_t real = 0;
-        int rc = ops->read_file(manifest_path, pkg->manifest, sizeof(pkg->manifest), &real);
-        if(rc == HAL_TRUNCATED) {
-            xt_err_set(&g_err, "E_LIMIT", manifest_path, "manifest too large");
-            _xt_pkg_free(pkg);
+        FILE * mf = fopen(manifest_path, "rb");
+        if(!mf) {
+            _xt_pkg_free(pkg);                           /* not a package directory */
             continue;
         }
-        if(rc != HAL_OK) {
-            _xt_pkg_free(pkg);            /* not a package directory */
+        size_t real = fread(pkg->manifest, 1, sizeof(pkg->manifest) - 1, mf);
+        int extra = fgetc(mf);
+        fclose(mf);
+        if(extra != EOF) {
+            xt_err_set(&g_err, "E_LIMIT", manifest_path, "manifest too large");
+            _xt_pkg_free(pkg);
             continue;
         }
         pkg->manifest_len = real;
         pkg->manifest[real] = 0;
 
         xt_err_t err = {0};
-        if(!manifest_ok(pkg, dirent.name, &err)) {
-            if(err.code[0]) xt_err_set(&g_err, err.code, dirent.name, err.message);
+        if(!manifest_ok(pkg, ent->d_name, &err)) {
+            if(err.code[0]) xt_err_set(&g_err, err.code, ent->d_name, err.message);
             _xt_pkg_free(pkg);
             continue;
         }
@@ -324,7 +324,7 @@ size_t xt_pms_scan(void)
         }
         g_catalog[g_count++] = pkg;
     }
-    if(ops->dir_close) ops->dir_close(handle);
+    closedir(dir);
     return g_count;
 }
 
