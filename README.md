@@ -31,11 +31,11 @@ feature/     xt_feature
 runtimes/    xt_runtime
   json/        xt_json_expr  xt_json_runtime  xt_widget_ops  xt_json_runtime.h
   native/      xt_native_runtime
-third_party/cJSON/    vendored, read-only (MIT) — used only by runtimes/json
 docs/        framework_arch / pms / ams / wms / app_package_format /
              coding_style / testing
 examples/apps/com.xt.calllog/   sample JSON package used by tests
 tests/       Unity-style unit tests + fakes + harness (no LVGL)
+  vendor/cJSON/   test-only cJSON copy (MIT), never installed
 ```
 
 Module directories are their own include roots (`#include "xt_pms.h"`), so a
@@ -44,11 +44,26 @@ host simply adds them to its include path — the repository imposes no extra
 
 ## Dependencies
 
-- Core (`common`, `pms`, `wms`, `ams`, `feature`) — none beyond libc/POSIX.
-- `runtimes/json` — cJSON (vendored here so the repo and its tests build
-  standalone; equal text).
-- Future runtimes (wasm, quickjs, …) are expected to be added as **optional
-  modules** with their own dependency, disabled by default.
+- libc + POSIX only for the framework itself.
+- **cJSON** is required: manifests are JSON, so the package validator needs a
+  parser in every configuration. It is **not vendored for production** — the
+  host supplies one shared copy (recommended: also reused by its UI layer) to
+  avoid two copies in one binary.
+
+cJSON resolution order (CMake):
+
+1. an existing target — `-DXT_FW_CJSON_TARGET=cJSON` (default);
+2. a source directory — `-DXT_FW_CJSON_DIR=/path/to/cJSON`;
+3. otherwise `FetchContent` from cJSON `v1.7.18` (standalone/CI).
+
+Tests use `tests/vendor/cJSON` so this repository's suite builds offline; that
+copy is never part of the installed library.
+
+`-DXT_FW_JSON=OFF` builds the framework without the JSON **page** runtime
+(native apps only). The test suite requires `XT_FW_JSON=ON`.
+
+Future runtimes (wasm, quickjs, …) are expected to be added as **optional
+modules** with their own dependency, disabled by default.
 
 ## Build & test
 
@@ -77,7 +92,8 @@ git submodule add git@github.com:terry0012/xt-app-framework.git frameworks/xt-ap
 
 ```cmake
 set(XT_FW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-add_subdirectory(frameworks/xt-apps)
+add_subdirectory(third_party/cJSON)      # provides the target cJSON
+add_subdirectory(frameworks/xt-apps)     # reuses it (XT_FW_CJSON_TARGET)
 target_link_libraries(your_app PRIVATE xt_app_framework)
 ```
 
@@ -109,5 +125,5 @@ xt_json_runtime_set_text_cb(text);  /* "@string/<key>" resolver */
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Vendored `cJSON` is MIT
-(see `third_party/cJSON/LICENSE`).
+MIT — see [LICENSE](LICENSE). The test-only `cJSON` copy is MIT
+(see `tests/vendor/cJSON/LICENSE`).

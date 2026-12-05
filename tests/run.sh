@@ -15,10 +15,10 @@ cd "$root"
 
 CFLAGS="-std=c99 -D_DEFAULT_SOURCE -Wall -Wextra -Werror"
 INC="-Itests -Icommon -Ipms -Iwms -Iams -Ifeature \
-     -Iruntimes -Iruntimes/json -Iruntimes/native -Ithird_party/cJSON"
+     -Iruntimes -Iruntimes/json -Iruntimes/native -Itests/vendor/cJSON"
 
 FW_SRC=$(find common pms wms ams feature runtimes -name '*.c' | sort)
-COMMON_SRC="third_party/cJSON/cJSON.c"
+COMMON_SRC="tests/vendor/cJSON/cJSON.c"
 OUT="${TMPDIR:-/tmp}/xt_fw_tests.$$"
 mkdir -p "$OUT"
 trap 'rm -rf "$OUT"' EXIT
