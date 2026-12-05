@@ -1,4 +1,4 @@
-# xt_frameworks
+# xt-app-framework
 
 A small, UI-toolkit-independent application framework for embedded devices:
 
@@ -81,14 +81,14 @@ See [docs/testing.md](docs/testing.md).
 Vendor as a git submodule and add its include dirs + static library:
 
 ```sh
-git submodule add <this-repo-url> third_party/xt_frameworks
+git submodule add <this-repo-url> frameworks/xt-app-framework
 ```
 
 ```cmake
 set(XT_FW_EMBED_PLATFORM OFF CACHE BOOL "" FORCE)   # host provides HAL
 set(XT_FW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
-add_subdirectory(third_party/xt_frameworks)
-target_link_libraries(your_app PRIVATE xt_frameworks)
+add_subdirectory(frameworks/xt-app-framework)
+target_link_libraries(your_app PRIVATE xt_app_framework)
 ```
 
 Boot order:
@@ -119,5 +119,5 @@ xt_json_runtime_set_text_cb(text);  /* "@string/<key>" resolver */
 
 ## License
 
-Third-party `cJSON` is MIT (see `third_party/cJSON/LICENSE`). The project
-license is to be decided before publishing.
+MIT — see [LICENSE](LICENSE). Vendored `cJSON` is MIT
+(see `third_party/cJSON/LICENSE`).

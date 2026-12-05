@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(xt_frameworks C)
+project(xt_app_framework C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -40,9 +40,9 @@ if(XT_FW_EMBED_PLATFORM)
     endif()
 endif()
 
-add_library(xt_frameworks STATIC ${XT_FW_SOURCES})
-target_include_directories(xt_frameworks PUBLIC ${XT_FW_INCLUDE_DIRS})
-target_compile_options(xt_frameworks PRIVATE -Wall -Wextra -Werror)
+add_library(xt_app_framework STATIC ${XT_FW_SOURCES})
+target_include_directories(xt_app_framework PUBLIC ${XT_FW_INCLUDE_DIRS})
+target_compile_options(xt_app_framework PRIVATE -Wall -Wextra -Werror)
 
 if(XT_FW_BUILD_TESTS)
     enable_testing()
@@ -54,7 +54,7 @@ if(XT_FW_BUILD_TESTS)
             ${test_src}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/frameworks/xt_fakes.c
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/frameworks/xt_test_os.c)
-        target_link_libraries(${test_name} PRIVATE xt_frameworks)
+        target_link_libraries(${test_name} PRIVATE xt_app_framework)
         target_include_directories(${test_name} PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/frameworks)
         target_compile_options(${test_name} PRIVATE -Wall -Wextra -Werror)
