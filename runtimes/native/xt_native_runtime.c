@@ -20,33 +20,43 @@
  *      TYPEDEFS
  **********************/
 
+/** One registered native application. */
+typedef struct {
+    const char * package;            /**< package name, e.g. "com.xt.contacts" */
+    void * (*create)(const char *, void *, xt_err_t *);
+    void (*resume)(void *), (*pause)(void *), (*stop)(void *), (*destroy)(void *);
+} xt_native_entry_t;
+
 /** One running native instance: the firmware-owned handle for lifecycle calls. */
 struct xt_rt_app_native {
-    void * handle;                 /**< opaque handle returned by the builder */
-    const xt_native_app_t * entry; /**< the registered native application */
+    void * handle;                    /**< opaque handle returned by the builder */
+    const xt_native_entry_t * entry;  /**< the registered native application */
 };
 
 /**********************
  *  STATIC VARIABLES
  **********************/
 
-static const xt_native_app_t * s_apps[XT_NATIVE_APP_MAX];
+/* Storage for the registered native applications. `xt_native_register_app`
+ * copies the caller's descriptor here, so callers may pass a stack/local
+ * object and the runtime owns the copy for the whole run. */
+static xt_native_entry_t s_apps[XT_NATIVE_APP_MAX];
 static size_t s_app_count;
 
 /**********************
  *  LOCAL FUNCTIONS
  **********************/
 
-static const xt_native_app_t * find_entry_name(const char * package)
+static const xt_native_entry_t * find_entry_name(const char * package)
 {
     if(!package) return NULL;
     for(size_t i = 0; i < s_app_count; i++) {
-        if(s_apps[i] && strcmp(s_apps[i]->package, package) == 0) return s_apps[i];
+        if(strcmp(s_apps[i].package, package) == 0) return &s_apps[i];
     }
     return NULL;
 }
 
-static const xt_native_app_t * find_entry(const xt_pkg_t * pkg)
+static const xt_native_entry_t * find_entry(const xt_pkg_t * pkg)
 {
     return pkg ? find_entry_name(xt_pkg_name(pkg)) : NULL;
 }
@@ -64,7 +74,7 @@ static xt_rt_app_t * native_create(const xt_pkg_t * pkg, const xt_intent_t * int
 {
     (void)intent;
     (void)host;
-    const xt_native_app_t * entry = find_entry(pkg);
+    const xt_native_entry_t * entry = find_entry(pkg);
     if(!entry || !entry->create) {
         if(err) xt_err_set(err, "E_NATIVE", NULL, "no native builder for package");
         return NULL;
@@ -129,7 +139,16 @@ bool xt_native_register_app(const xt_native_app_t * app)
     if(!app || !app->package || !app->package[0] || !app->create) return false;
     if(find_entry_name(app->package)) return false;          /* already registered */
     if(s_app_count >= XT_NATIVE_APP_MAX) return false;
-    s_apps[s_app_count++] = app;
+    /* Copy the caller's descriptor so the runtime owns it for the whole run;
+     * callers may therefore pass a stack/local object. `package` must point to
+     * a string that outlives the registration (a literal is fine). */
+    s_apps[s_app_count].package = app->package;
+    s_apps[s_app_count].create  = app->create;
+    s_apps[s_app_count].resume  = app->resume;
+    s_apps[s_app_count].pause   = app->pause;
+    s_apps[s_app_count].stop    = app->stop;
+    s_apps[s_app_count].destroy = app->destroy;
+    s_app_count++;
     return true;
 }
 

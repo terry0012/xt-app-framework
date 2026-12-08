@@ -68,6 +68,8 @@ bool xt_native_runtime_register(void);
 
 /**
  * Register the firmware builder + lifecycle for one native package.
+ * The descriptor is copied; the caller may pass a stack/local object (its
+ * `package` string must outlive the registration -- a literal is fine).
  * @return  false when `app` is invalid or the table is full
  */
 bool xt_native_register_app(const xt_native_app_t * app);
