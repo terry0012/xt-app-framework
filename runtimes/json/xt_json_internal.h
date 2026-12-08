@@ -47,15 +47,47 @@ typedef struct {
 } xt_json_ctx_t;
 
 /**
- * One built widget: the backend handle plus the JSON node it was built from
- * (for property re-binding) and a stable id.
+ * One built widget event handler, compiled (not parsed) at page-build time.
+ */
+#define XT_JSON_ACT_MAX 16
+
+/** Compiled action kind: what to do at event time without JSON re-parsing. */
+typedef enum {
+    XT_JSON_ACT_SET,          /* write a page-state path */
+    XT_JSON_ACT_REFRESH,      /* re-run a list binding by widget id */
+    XT_JSON_ACT_CALL,         /* invoke a pre-resolved feature op */
+} xt_json_act_kind_t;
+
+/**
+ * One compiled action step, filled from the `on` map during build. At event
+ * time the runtime walks these directly: no string keys, no feature lookup,
+ * no JSON re-parse.
+ */
+typedef struct {
+    xt_json_act_kind_t kind;
+    char path[64];                  /* state path ($set) / list widget id ($refresh) */
+    const xt_val_t * value;         /* bound value expression for $set */
+    const xt_feature_t * feature;   /* resolved feature for $call */
+    char op[32];                    /* feature op name for $call */
+} xt_json_action_t;
+
+/** Compiled handlers for a widget, indexed by event kind: click/select/change. */
+typedef struct {
+    bool has;
+    xt_json_action_t items[XT_JSON_ACT_MAX];
+    size_t count;
+} xt_json_handler_t;
+
+/**
+ * One built widget: the backend handle plus compiled event handlers.
  */
 typedef struct {
     char id[64];
     xt_widget_t * w;             /* backend widget, NULL until created */
     size_t row;                  /* list row this widget belongs to, or SIZE_MAX */
     bool in_row;                 /* built inside a list row */
-    const xt_val_t * on;         /* this node's "on" actions object, or NULL */
+    const xt_val_t * node;       /* this widget's page node (for $refresh) */
+    xt_json_handler_t on[3];     /* index = click/select/change */
     void * owner;                /* owning xt_json_app_t, for the event callback */
 } xt_json_widget_t;
 

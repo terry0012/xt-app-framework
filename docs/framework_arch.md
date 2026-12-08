@@ -209,3 +209,17 @@ ui/
 - 在 JSON 里塞入越来越复杂的表达式/控制结构（演变成 DSL）。
 - 为单个应用新增 C 字段 reader 或页面胶水（业务应在 JSON + feature 中）。
 - 脚本 runtime 直接持有 LVGL 对象或绕过 WMS 建窗口。
+
+### 7.6 同步回调契约（UI 线程执行模型）
+
+JSON 页面的事件（`click/select/change`）在 LVGL 事件回调里**同步**触发：后端
+`on_clicked` → `emit` → runtime 动作 → feature 调用，同栈执行，不排队、不跨线程。
+正确性由以下不变式保证，违反任何一条即破坏契约：
+
+1. **单线程**：LVGL、框架、feature 均在同一 UI 线程（模型 A，见宿主 loop）。
+2. **feature 必须短且非阻塞**：只做本地查表/缓存/登记；耗时或异步工作通过
+   `xt_ams_pump` 或事件驱动完成回调，禁止在回调内 sleep/等 IO。
+3. **回调内禁止修改控件树**：动作只写 `state`、调用 feature、请求刷新；控件
+   增删在下一个 `lv_timer_handler()` 周期执行，从而避开 LVGL 事件回调内
+   删除/新建被点击对象的重入限制。
+4. **事件参数为栈上快照**：`xt_widget_event_t` 在回调内同步消费，无悬垂指针。

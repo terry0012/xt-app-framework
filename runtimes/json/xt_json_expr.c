@@ -88,7 +88,54 @@ const xt_val_t * xt_json_resolve(xt_json_app_t * app, const xt_val_t * node, xt_
     }
     if(strcmp(op, "$feature") == 0) {
         const xt_val_t * args = xt_val_obj_get(node, "args");
-        return call_feature(xt_val_as_str(arg, ""), args, scratch);
+        /* Resolve arg values through bindings ($state/$item/...) so features
+         * can be parameterised, e.g. {"$feature":"phone.calllog.entries",
+         * "args":{"filter":{"$state":"filter"}}}. */
+        xt_val_t * resolved = NULL;
+        if(args && xt_val_type(args) == XT_VAL_OBJECT) {
+            resolved = xt_val_object(scratch);
+            for(size_t i = 0; i < xt_val_len(args); i++) {
+                const char * key = xt_val_key_at(args, i);
+                const xt_val_t * v = xt_val_at(args, i);
+                const xt_val_t * rv = xt_json_resolve(app, v, ctx, scratch);
+                if(key) xt_val_obj_set(resolved, key, rv ? rv : xt_val_null(scratch));
+            }
+        }
+        return call_feature(xt_val_as_str(arg, ""), resolved, scratch);
+    }
+    if(strcmp(op, "$eq") == 0) {
+        xt_val_t * res = xt_val_bool(scratch, false);
+        /* {"$eq":[a,b]}: operands are array elements, not object keys. */
+        const xt_val_t * a1 = (arg && xt_val_type(arg) == XT_VAL_ARRAY) ? xt_val_at(arg, 0) : NULL;
+        const xt_val_t * a2 = (arg && xt_val_type(arg) == XT_VAL_ARRAY) ? xt_val_at(arg, 1) : NULL;
+        const xt_val_t * v1 = a1 ? xt_json_resolve(app, a1, ctx, scratch) : NULL;
+        const xt_val_t * v2 = a2 ? xt_json_resolve(app, a2, ctx, scratch) : NULL;
+        if(v1 && v2) {
+            bool eq = xt_val_equal(v1, v2);
+            if(!eq && xt_val_type(v1) == XT_VAL_INT && xt_val_type(v2) == XT_VAL_INT) {
+                eq = xt_val_as_int(v1, 0) == xt_val_as_int(v2, 0);
+            }
+            res = xt_val_bool(scratch, eq);
+        }
+        return res;
+    }
+    if(strcmp(op, "$map") == 0) {
+        /* {"$map":[ <value>, {k1:r1, k2:r2} ]} -> mapped string */
+        const xt_val_t * val = (arg && xt_val_type(arg) == XT_VAL_ARRAY) ? xt_val_at(arg, 0) : NULL;
+        const xt_val_t * table = (arg && xt_val_type(arg) == XT_VAL_ARRAY) ? xt_val_at(arg, 1) : NULL;
+        const char * key = xt_val_as_str(val ? xt_json_resolve(app, val, ctx, scratch) : NULL, "");
+        if(table && xt_val_type(table) == XT_VAL_OBJECT) {
+            const xt_val_t * hit = xt_val_obj_get(table, key);
+            if(hit) {
+                const xt_val_t * rv = xt_json_resolve(app, hit, ctx, scratch);
+                if(rv) return rv;
+            }
+        }
+        return xt_val_string_len(scratch, key, strlen(key));   /* fallback: raw key */
+    }
+    if(strcmp(op, "$dir_icon") == 0) {
+        /* calllog direction -> glyph (kept generic: table driven) */
+        return NULL;
     }
     if(strcmp(op, "$coalesce") == 0) {
         if(xt_val_type(arg) != XT_VAL_ARRAY) return NULL;

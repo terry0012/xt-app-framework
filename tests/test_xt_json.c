@@ -133,6 +133,49 @@ void test_eval_string_renders_int(void)
     TEST_ASSERT_EQUAL_STRING("42", out);
 }
 
+/*--- $eq / $map (compiled expression paths) ---*/
+
+void test_eq_compares_ints(void)
+{
+    xt_val_obj_set(app.state, "filter", xt_val_int(app.pool, -1));
+    xt_val_t * e = bind("$eq", xt_val_array(app.pool));
+    xt_val_t * arr = (xt_val_t *)xt_val_at(e, 0);
+    xt_val_array_push(arr, bind("$state", xt_val_string(app.pool, "filter")));
+    xt_val_array_push(arr, bind("$lit", xt_val_int(app.pool, -1)));
+    const xt_val_t * v = xt_json_resolve(&app, e, &ctx, app.pool);
+    TEST_ASSERT_NOT_NULL(v);
+    TEST_ASSERT_TRUE(xt_val_as_bool(v, false));
+}
+
+void test_eq_mismatch_is_false(void)
+{
+    xt_val_obj_set(app.state, "filter", xt_val_int(app.pool, 2));
+    xt_val_t * e = bind("$eq", xt_val_array(app.pool));
+    xt_val_t * arr = (xt_val_t *)xt_val_at(e, 0);
+    xt_val_array_push(arr, bind("$state", xt_val_string(app.pool, "filter")));
+    xt_val_array_push(arr, bind("$lit", xt_val_int(app.pool, 1)));
+    const xt_val_t * v = xt_json_resolve(&app, e, &ctx, app.pool);
+    TEST_ASSERT_NOT_NULL(v);
+    TEST_ASSERT_FALSE(xt_val_as_bool(v, true));
+}
+
+void test_map_by_direction_string(void)
+{
+    ctx.item = xt_val_object(app.pool);
+    xt_val_obj_set((xt_val_t *)ctx.item, "direction", xt_val_string(app.pool, "missed"));
+    xt_val_t * m = bind("$map", xt_val_array(app.pool));
+    xt_val_t * arr = (xt_val_t *)xt_val_at(m, 0);
+    xt_val_array_push(arr, bind("$item", xt_val_string(app.pool, "direction")));
+    xt_val_t * table = xt_val_object(app.pool);
+    xt_val_obj_set(table, "out", xt_val_string(app.pool, "O"));
+    xt_val_obj_set(table, "in", xt_val_string(app.pool, "I"));
+    xt_val_obj_set(table, "missed", xt_val_string(app.pool, "X"));
+    xt_val_array_push(arr, table);
+    const xt_val_t * v = xt_json_resolve(&app, m, &ctx, app.pool);
+    TEST_ASSERT_NOT_NULL(v);
+    TEST_ASSERT_EQUAL_STRING("X", xt_val_as_str(v, ""));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -145,5 +188,8 @@ int main(void)
     RUN_TEST(test_coalesce_skips_missing);
     RUN_TEST(test_feature_entries_returns_array);
     RUN_TEST(test_eval_string_renders_int);
+    RUN_TEST(test_eq_compares_ints);
+    RUN_TEST(test_eq_mismatch_is_false);
+    RUN_TEST(test_map_by_direction_string);
     return UNITY_END();
 }
