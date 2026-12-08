@@ -95,6 +95,19 @@ xt_ams_res_t xt_ams_start(const xt_intent_t * intent, xt_err_t * err);
 xt_ams_res_t xt_ams_start_package(const char * package, xt_err_t * err);
 
 /**
+ * Cross-application navigate: bring `package` up and ask it to open `page`.
+ *
+ * Equivalent to `xt_ams_start()` with a constructed intent of
+ * `{package, action = page}`. The framework only resolves which package and
+ * instance is in front; the destination application itself interprets `page`
+ * (its `open`/page handling) -- the framework does not know page names.
+ * @param  package  target package, e.g. "com.xt.contacts"
+ * @param  page     destination page/action inside the target application
+ * @return  the start outcome
+ */
+xt_ams_res_t xt_ams_navigate(const char * package, const char * page);
+
+/**
  * Finish the foreground instance and resume the one below it.
  * @return  false when the foreground instance is HOME
  */

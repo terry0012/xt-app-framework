@@ -25,6 +25,7 @@ typedef struct {
     const char * package;            /**< package name, e.g. "com.xt.contacts" */
     void * (*create)(const char *, void *, xt_err_t *);
     void (*resume)(void *), (*pause)(void *), (*stop)(void *), (*destroy)(void *);
+    void (*open)(void *, const char *, const xt_intent_t *);
 } xt_native_entry_t;
 
 /** One running native instance: the firmware-owned handle for lifecycle calls. */
@@ -72,7 +73,6 @@ static bool native_validate(const xt_pkg_t * pkg, xt_err_t * err)
 static xt_rt_app_t * native_create(const xt_pkg_t * pkg, const xt_intent_t * intent, void * content,
                                    const xt_rt_host_t * host, xt_err_t * err)
 {
-    (void)intent;
     (void)host;
     const xt_native_entry_t * entry = find_entry(pkg);
     if(!entry || !entry->create) {
@@ -86,6 +86,12 @@ static xt_rt_app_t * native_create(const xt_pkg_t * pkg, const xt_intent_t * int
     if(!app) { if(entry->destroy) entry->destroy(handle); return NULL; }
     app->handle = handle;
     app->entry = entry;
+
+    /* An explicit destination page in the launch intent overrides the default
+     * entry page: ask the application to open it right after building. */
+    if(entry->open && intent && intent->action[0]) {
+        entry->open(handle, intent->action, intent);
+    }
     return (xt_rt_app_t *)app;
 }
 
@@ -104,6 +110,15 @@ static void native_stop(xt_rt_app_t * a)
 {
     struct xt_rt_app_native * app = (struct xt_rt_app_native *)a;
     if(app && app->entry && app->entry->stop) app->entry->stop(app->handle);
+}
+
+/** A new intent for an already-running instance (AMS bring_to_front). */
+static void native_new_intent(xt_rt_app_t * a, const xt_intent_t * intent)
+{
+    struct xt_rt_app_native * app = (struct xt_rt_app_native *)a;
+    if(app && app->entry && app->entry->open && intent) {
+        app->entry->open(app->handle, intent->action, intent);
+    }
 }
 
 static void native_destroy(xt_rt_app_t * a)
@@ -130,6 +145,7 @@ bool xt_native_runtime_register(void)
         .pause = native_pause,
         .stop = native_stop,
         .destroy = native_destroy,
+        .new_intent = native_new_intent,
     };
     return xt_runtime_register(&s_rt);
 }
@@ -148,6 +164,7 @@ bool xt_native_register_app(const xt_native_app_t * app)
     s_apps[s_app_count].pause   = app->pause;
     s_apps[s_app_count].stop    = app->stop;
     s_apps[s_app_count].destroy = app->destroy;
+    s_apps[s_app_count].open    = app->open;
     s_app_count++;
     return true;
 }

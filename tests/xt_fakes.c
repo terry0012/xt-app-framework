@@ -133,6 +133,7 @@ static int g_native_create_count;
 static int g_native_resume_count;
 static int g_native_pause_count;
 static int g_native_destroy_count;
+static char g_native_open_page[64];
 
 static xt_feature_res_t cl_call(void * ctx, const char * op, const xt_val_t * args,
                                 xt_val_pool_t * pool, xt_val_t ** out)
@@ -217,6 +218,11 @@ static void * fake_native_create(const char * package, void * content, xt_err_t 
 static void fake_native_resume(void * h) { (void)h; g_native_resume_count++; }
 static void fake_native_pause(void * h)  { (void)h; g_native_pause_count++; }
 static void fake_native_destroy(void * h){ (void)h; g_native_destroy_count++; }
+static void fake_native_open(void * h, const char * page, const xt_intent_t * intent)
+{
+    (void)h; (void)intent;
+    snprintf(g_native_open_page, sizeof(g_native_open_page), "%s", page ? page : "");
+}
 
 static const xt_native_app_t s_fake_launcher = {
     .package = "com.xt.launcher",
@@ -224,6 +230,7 @@ static const xt_native_app_t s_fake_launcher = {
     .resume = fake_native_resume,
     .pause  = fake_native_pause,
     .destroy = fake_native_destroy,
+    .open   = fake_native_open,
 };
 
 /**********************
@@ -246,6 +253,7 @@ void xt_fakes_reset(void)
     g_native_resume_count = 0;
     g_native_pause_count = 0;
     g_native_destroy_count = 0;
+    memset(g_native_open_page, 0, sizeof(g_native_open_page));
 }
 
 bool xt_fakes_register_wms(void)    { return xt_wm_register_backend(&s_wms); }
@@ -266,6 +274,7 @@ int xt_fakes_native_create_count(void)  { return g_native_create_count; }
 int xt_fakes_native_resume_count(void)  { return g_native_resume_count; }
 int xt_fakes_native_pause_count(void)   { return g_native_pause_count; }
 int xt_fakes_native_destroy_count(void) { return g_native_destroy_count; }
+const char * xt_fakes_native_open_page(void) { return g_native_open_page; }
 
 void xt_fakes_fire_select(int row_index)
 {

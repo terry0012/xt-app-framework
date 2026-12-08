@@ -66,4 +66,7 @@ int xt_fakes_native_resume_count(void);
 int xt_fakes_native_pause_count(void);
 int xt_fakes_native_destroy_count(void);
 
+/** Page passed to the most recent native open (intent action), or "". */
+const char * xt_fakes_native_open_page(void);
+
 #endif /*XT_FAKES_H*/

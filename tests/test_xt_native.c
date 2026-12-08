@@ -43,9 +43,41 @@ void test_native_app_dispatches_lifecycle(void)
     TEST_ASSERT_EQUAL_INT(0, xt_fakes_native_destroy_count());
 }
 
+/* A fresh navigate carries the page (action) to a newly-started instance. */
+void test_navigate_opens_page_on_create(void)
+{
+    TEST_ASSERT_EQUAL_STRING("", xt_fakes_native_open_page());
+    xt_ams_res_t res = xt_ams_navigate("com.xt.launcher", "settings");
+    TEST_ASSERT_EQUAL_INT(XT_AMS_OK, res);
+    TEST_ASSERT_EQUAL_STRING("settings", xt_fakes_native_open_page());
+}
+
+/* Navigating to an already-running instance delivers the page via new_intent. */
+void test_navigate_brings_front_and_opens_page(void)
+{
+    xt_err_t err;
+    TEST_ASSERT_EQUAL_INT(XT_AMS_OK, xt_ams_start_package("com.xt.launcher", &err));
+    TEST_ASSERT_EQUAL_INT(1, (int)xt_ams_depth());
+
+    /* A non-home app on top first. */
+    TEST_ASSERT_EQUAL_INT(XT_AMS_OK, xt_ams_start_package("com.xt.calllog", &err));
+    TEST_ASSERT_EQUAL_INT(2, (int)xt_ams_depth());
+
+    /* Navigate back to the launcher with a destination page: brought to front
+     * and the page (action) delivered to the running instance via new_intent. */
+    TEST_ASSERT_EQUAL_STRING("", xt_fakes_native_open_page());
+    xt_ams_res_t res = xt_ams_navigate("com.xt.launcher", "idle");
+    TEST_ASSERT_EQUAL_INT(XT_AMS_BROUGHT_FRONT, res);
+    TEST_ASSERT_EQUAL_INT(2, (int)xt_ams_depth());
+    TEST_ASSERT_EQUAL_STRING("com.xt.launcher", xt_ams_package(xt_ams_top()));
+    TEST_ASSERT_EQUAL_STRING("idle", xt_fakes_native_open_page());
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_native_app_dispatches_lifecycle);
+    RUN_TEST(test_navigate_opens_page_on_create);
+    RUN_TEST(test_navigate_brings_front_and_opens_page);
     return UNITY_END();
 }

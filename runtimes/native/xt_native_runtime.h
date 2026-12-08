@@ -47,6 +47,13 @@ typedef void * (*xt_native_create_cb)(const char * package, void * content, xt_e
 typedef void (*xt_native_life_cb)(void * handle);
 
 /**
+ * Open a destination `page`/action inside an already-running application, e.g.
+ * a cross-application navigate. `intent` is the full intent (package + action
+ * + flags); the application interprets the page itself. Optional.
+ */
+typedef void (*xt_native_open_cb)(void * handle, const char * page, const xt_intent_t * intent);
+
+/**
  * A firmware-compiled native application and its lifecycle. Registered before
  * any package is started; the descriptor must outlive the registry.
  */
@@ -57,6 +64,7 @@ typedef struct {
     xt_native_life_cb  pause;        /**< optional */
     xt_native_life_cb  stop;         /**< optional */
     xt_native_life_cb  destroy;      /**< optional */
+    xt_native_open_cb  open;         /**< optional: open a page from an intent */
 } xt_native_app_t;
 
 /**********************

@@ -120,6 +120,24 @@ AMS 的 `xt_ams_top()` / `xt_ams_depth()` / 实例状态是系统唯一权威。
 
 C 接口一律 `xt_` 前缀、`xt_<模块>_<动作>_<对象>`；不照搬任何参考实现的 C++/Binder 命名。
 
+### 4.5 跨应用导航：三层分离（与 Android 对齐）
+
+跨应用跳转分三层，各管各的，避免把"页面"概念泄漏到系统层：
+
+| 层 | 归属 | 职责 |
+|---|---|---|
+| 应用级 | AMS/WMS | 谁在前台、窗口归属、实例生命周期。只知道"包"，不知道页面 |
+| 意图级 | `xt_intent_t` / `xt_ams_navigate()` | 声明"跳哪个包的哪个页面"，系统只负责送达 |
+| 页内 | 目标应用（`page_manager` + `on_open`） | 目标应用自己解析页面并建页 |
+
+- **意图**：`xt_intent_t { package, action(=page), flags }` —— 与 Android `Intent` 语义一致。
+  便捷 API `xt_ams_navigate(package, page)` 把 `{package, action=page}` 送达前端：若实例已存在则
+  `bring_to_front` + `new_intent`（原生 runtime 转发到应用的 `open`），否则新建并按 action 建入口页。
+- **目标应用自管**：原生应用通过 `xt_app_t.on_open(app, page)` 自行解析页面并 `xt_page_push`；
+  系统（AMS/runtime）不出现页面名。`page_manager` 仍是 app 内部 fragment 页面栈。
+- **不改现有页面**：`push/pop/replace/back` 等原生页入口继续生效（桥接到 AMS），新增的是
+  "意图 → 目标 app 建页" 这一可组合跨层路径。
+
 ## 5. 本期实现范围
 
 | 项 | 本期 |

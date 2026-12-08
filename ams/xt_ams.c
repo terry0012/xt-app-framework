@@ -173,7 +173,13 @@ xt_ams_res_t xt_ams_start(const xt_intent_t * intent, xt_err_t * err)
     if(existing) {
         if(existing == &s_stack[s_depth - 1]) return XT_AMS_ALREADY_TOP;
         bring_to_front(existing);
-        if(existing->rt->new_intent) existing->rt->new_intent(existing->rt_app, intent);
+        /* bring_to_front shuffles the stack slots in place, which can move
+         * `existing`; the moved instance is now the top. Deliver the intent to
+         * the top instance (e.g. cross-app navigate to an already-running app). */
+        {
+            struct xt_app_instance * cur = xt_ams_top();
+            if(cur && cur->rt->new_intent) cur->rt->new_intent(cur->rt_app, intent);
+        }
         return XT_AMS_BROUGHT_FRONT;
     }
     return launch_new(pkg, intent, err);
@@ -185,6 +191,15 @@ xt_ams_res_t xt_ams_start_package(const char * package, xt_err_t * err)
     memset(&intent, 0, sizeof(intent));
     if(package) snprintf(intent.package, sizeof(intent.package), "%s", package);
     return xt_ams_start(&intent, err);
+}
+
+xt_ams_res_t xt_ams_navigate(const char * package, const char * page)
+{
+    xt_intent_t intent;
+    memset(&intent, 0, sizeof(intent));
+    if(package) snprintf(intent.package, sizeof(intent.package), "%s", package);
+    if(page)    snprintf(intent.action, sizeof(intent.action), "%s", page);
+    return xt_ams_start(&intent, NULL);
 }
 
 bool xt_ams_finish(void)
