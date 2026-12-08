@@ -128,6 +128,11 @@ static const xt_widget_ops_t s_widget = {
 
 static int g_open_index = -1;
 static char g_nav_package[64];
+/* Fake native launcher lifecycle capture. */
+static int g_native_create_count;
+static int g_native_resume_count;
+static int g_native_pause_count;
+static int g_native_destroy_count;
 
 static xt_feature_res_t cl_call(void * ctx, const char * op, const xt_val_t * args,
                                 xt_val_pool_t * pool, xt_val_t ** out)
@@ -198,6 +203,29 @@ static const xt_feature_t s_navigation = {
     .call = nav_call,
 };
 
+/* --- FAKE NATIVE LAUNCHER ---
+ * The framework's native runtime drives a registered native application. Tests
+ * register "com.xt.launcher" here as one so starting it through AMS exercises
+ * the dispatch; the lifecycle counters let tests assert it ran. */
+
+static void * fake_native_create(const char * package, void * content, xt_err_t * err)
+{
+    (void)package; (void)content; (void)err;
+    g_native_create_count++;
+    return (void *)0xDEAD;
+}
+static void fake_native_resume(void * h) { (void)h; g_native_resume_count++; }
+static void fake_native_pause(void * h)  { (void)h; g_native_pause_count++; }
+static void fake_native_destroy(void * h){ (void)h; g_native_destroy_count++; }
+
+static const xt_native_app_t s_fake_launcher = {
+    .package = "com.xt.launcher",
+    .create = fake_native_create,
+    .resume = fake_native_resume,
+    .pause  = fake_native_pause,
+    .destroy = fake_native_destroy,
+};
+
 /**********************
  *   PUBLIC FUNCTIONS
  **********************/
@@ -214,6 +242,10 @@ void xt_fakes_reset(void)
     g_row_seq = 0;
     g_open_index = -1;
     memset(g_nav_package, 0, sizeof(g_nav_package));
+    g_native_create_count = 0;
+    g_native_resume_count = 0;
+    g_native_pause_count = 0;
+    g_native_destroy_count = 0;
 }
 
 bool xt_fakes_register_wms(void)    { return xt_wm_register_backend(&s_wms); }
@@ -230,6 +262,10 @@ const char * xt_fakes_text_at(int index)
 int xt_fakes_list_count(void) { return g_list_count; }
 int xt_fakes_open_index(void) { return g_open_index; }
 const char * xt_fakes_nav_package(void) { return g_nav_package; }
+int xt_fakes_native_create_count(void)  { return g_native_create_count; }
+int xt_fakes_native_resume_count(void)  { return g_native_resume_count; }
+int xt_fakes_native_pause_count(void)   { return g_native_pause_count; }
+int xt_fakes_native_destroy_count(void) { return g_native_destroy_count; }
 
 void xt_fakes_fire_select(int row_index)
 {
@@ -275,7 +311,9 @@ bool xt_fakes_bringup(const char * app_root)
     if(!xt_wm_register_backend(&s_wms))  return false;
     if(!xt_wm_init(NULL))                return false;
     if(!xt_widget_register(&s_widget))   return false;
+    xt_native_reset();
     if(!xt_native_runtime_register())    return false;
+    if(!xt_native_register_app(&s_fake_launcher)) return false;
     if(!xt_json_runtime_register())      return false;
     xt_json_runtime_set_text_cb(s_text_cb);
     if(!xt_feature_register(&s_calllog)) return false;

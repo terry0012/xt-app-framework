@@ -161,6 +161,10 @@ ui/
 | `NATIVE` | `runtimes/native` | 固件内置 C 应用 | 已实现 |
 | `JS`/`WASM` | 规划中 | 通用脚本/字节码虚拟机 | 未实现 |
 
+NATIVE 应用经 `xt_pms_register_native()` 注册为包，并用 `xt_native_register_app()`
+登记「包名 → 构建器 + 生命周期」；native runtime 在 AMS 启动时把 WMS 的窗口容器
+交给构建器，让固件内 C 应用与 JSON 应用共享同一前台栈与窗口模型。
+
 ### 7.1 JSON runtime 能做什么
 
 - **展示结构**：`container / row / column / label / button / input / list`

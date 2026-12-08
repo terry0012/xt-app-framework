@@ -59,4 +59,11 @@ void xt_fakes_fire_select(int row_index);
 /** Deliver a CLICK event to the first widget that registered a callback. */
 void xt_fakes_fire_click(void);
 
+/* --- native launcher lifecycle capture --------------------------------- */
+
+int xt_fakes_native_create_count(void);
+int xt_fakes_native_resume_count(void);
+int xt_fakes_native_pause_count(void);
+int xt_fakes_native_destroy_count(void);
+
 #endif /*XT_FAKES_H*/
