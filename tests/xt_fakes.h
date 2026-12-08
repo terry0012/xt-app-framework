@@ -48,7 +48,15 @@ int         xt_fakes_list_count(void);
 /** Index passed to the most recent phone.calllog.open, or -1. */
 int xt_fakes_open_index(void);
 
+/* --- navigation feature capture --------------------------------------- */
+
+/** Package passed to the most recent phone.navigation.push, or "". */
+const char * xt_fakes_nav_package(void);
+
 /** Deliver a SELECT event to the first widget that registered a callback. */
 void xt_fakes_fire_select(int row_index);
+
+/** Deliver a CLICK event to the first widget that registered a callback. */
+void xt_fakes_fire_click(void);
 
 #endif /*XT_FAKES_H*/

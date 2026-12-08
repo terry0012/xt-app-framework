@@ -1,0 +1,18 @@
+{"format_version":1,
+ "state":{},
+ "view":{"kind":"column","children":[
+   {"kind":"list","id":"rows",
+    "source":{"$lit":[
+      {"item_type":"header","letter":"A"},
+      {"item_type":"contact","name":"Alice","number":"10086"},
+      {"item_type":"header","letter":"B"},
+      {"item_type":"contact","name":"Bob","number":"10010"}
+    ]},
+    "rows":{
+      "header":{"kind":"row","children":[{"kind":"label","text":{"$item":"letter"}}]},
+      "contact":{"kind":"row","children":[
+        {"kind":"label","text":{"$item":"name"}},
+        {"kind":"label","text":{"$item":"number"}}
+      ]}
+    }}
+ ]}}

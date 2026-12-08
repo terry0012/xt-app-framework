@@ -127,6 +127,7 @@ static const xt_widget_ops_t s_widget = {
  **********************/
 
 static int g_open_index = -1;
+static char g_nav_package[64];
 
 static xt_feature_res_t cl_call(void * ctx, const char * op, const xt_val_t * args,
                                 xt_val_pool_t * pool, xt_val_t ** out)
@@ -168,6 +169,35 @@ static const xt_feature_t s_calllog = {
     .call = cl_call,
 };
 
+/* --- FAKE NAVIGATION FEATURE ---
+ * Records the destination package of `push` so tests can assert that the
+ * runtime passed a `$call` argument through to the feature. */
+
+static xt_feature_res_t nav_call(void * ctx, const char * op, const xt_val_t * args,
+                                 xt_val_pool_t * pool, xt_val_t ** out)
+{
+    (void)ctx;
+    (void)pool;
+    *out = NULL;
+    if(strcmp(op, "push") == 0) {
+        const char * pkg = (args && xt_val_type(args) == XT_VAL_OBJECT)
+                              ? xt_val_as_str(xt_val_obj_get(args, "package"), NULL) : NULL;
+        snprintf(g_nav_package, sizeof(g_nav_package), "%s", pkg ? pkg : "");
+        return XT_FEATURE_OK;
+    }
+    return XT_FEATURE_NOT_FOUND;
+}
+
+static const char * const s_push_args[] = { "package", NULL };
+static const xt_feature_op_t s_nav_ops[] = {
+    { "push", XT_FEATURE_OP_INVOKE, s_push_args, NULL, NULL },
+};
+static const xt_feature_t s_navigation = {
+    .name = "phone.navigation", .version = 1,
+    .ops = s_nav_ops, .op_count = sizeof(s_nav_ops) / sizeof(s_nav_ops[0]),
+    .call = nav_call,
+};
+
 /**********************
  *   PUBLIC FUNCTIONS
  **********************/
@@ -183,11 +213,13 @@ void xt_fakes_reset(void)
     g_event_n = 0;
     g_row_seq = 0;
     g_open_index = -1;
+    memset(g_nav_package, 0, sizeof(g_nav_package));
 }
 
 bool xt_fakes_register_wms(void)    { return xt_wm_register_backend(&s_wms); }
 bool xt_fakes_register_widget(void) { return xt_widget_register(&s_widget); }
 bool xt_fakes_register_calllog_feature(void) { return xt_feature_register(&s_calllog); }
+bool xt_fakes_register_navigation_feature(void) { return xt_feature_register(&s_navigation); }
 
 int xt_fakes_widget_count(void) { return g_widget_n; }
 int xt_fakes_text_count(void)   { return g_text_n; }
@@ -197,6 +229,7 @@ const char * xt_fakes_text_at(int index)
 }
 int xt_fakes_list_count(void) { return g_list_count; }
 int xt_fakes_open_index(void) { return g_open_index; }
+const char * xt_fakes_nav_package(void) { return g_nav_package; }
 
 void xt_fakes_fire_select(int row_index)
 {
@@ -205,6 +238,17 @@ void xt_fakes_fire_select(int row_index)
     memset(&ev, 0, sizeof(ev));
     ev.kind = XT_EVENT_SELECT;
     ev.index = row_index;
+    g_events[0].cb(g_events[0].ud, NULL, &ev);
+}
+
+/** Deliver a CLICK event to the first widget that registered a callback. */
+void xt_fakes_fire_click(void)
+{
+    if(g_event_n <= 0) return;
+    xt_widget_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.kind = XT_EVENT_CLICK;
+    ev.index = -1;
     g_events[0].cb(g_events[0].ud, NULL, &ev);
 }
 
@@ -235,6 +279,7 @@ bool xt_fakes_bringup(const char * app_root)
     if(!xt_json_runtime_register())      return false;
     xt_json_runtime_set_text_cb(s_text_cb);
     if(!xt_feature_register(&s_calllog)) return false;
+    if(!xt_feature_register(&s_navigation)) return false;
 
     if(!xt_pms_init(app_root))           return false;
     if(!xt_pms_register_native("com.xt.launcher", "Launcher", "NATIVE", true)) return false;

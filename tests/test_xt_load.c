@@ -31,7 +31,7 @@
 void setUp(void)
 {
     TEST_ASSERT_TRUE(xt_fakes_bringup(TEST_APP_ROOT));
-    TEST_ASSERT_EQUAL_INT(3, (int)xt_pms_count());   /* launcher + calllog + demo_board */
+    TEST_ASSERT_EQUAL_INT(5, (int)xt_pms_count());   /* launcher + calllog + demo_board + rows_test + nav_test */
 }
 
 void tearDown(void)

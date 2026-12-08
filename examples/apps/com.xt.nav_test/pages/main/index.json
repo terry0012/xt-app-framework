@@ -1,0 +1,7 @@
+{"format_version":1,
+ "state":{},
+ "view":{"kind":"column","children":[
+   {"kind":"label","text":"Nav Test"},
+   {"kind":"label","id":"go","text":"Go",
+    "on":{"click":{"$call":"phone.navigation.push","args":{"package":{"$lit":"com.xt.calllog"}}}}}
+ ]}}

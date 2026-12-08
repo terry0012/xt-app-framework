@@ -69,6 +69,7 @@ typedef struct {
     const xt_val_t * value;         /* bound value expression for $set */
     const xt_feature_t * feature;   /* resolved feature for $call */
     char op[32];                    /* feature op name for $call */
+    const xt_val_t * args;          /* bound args expression for $call, else NULL */
 } xt_json_action_t;
 
 /** Compiled handlers for a widget, indexed by event kind: click/select/change. */

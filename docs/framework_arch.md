@@ -165,6 +165,8 @@ ui/
 
 - **展示结构**：`container / row / column / label / button / input / list`
   的树形嵌套；列表行由数据源驱动，行内可用 `$item` 绑定字段。
+  列表可用单个 `row` 模板，或 `rows`（以每行 `item_type` 为键映射多模板，
+  例如 section header 与数据行各用一套模板）。
 - **数据绑定**（单向求值，数据变化→重新求值）：
   `$state`、`$item`、`$feature`、`$text`、`$lit`、`$coalesce`。
 - **事件→动作**：`click / select / change` 触发 feature 调用、状态更新、

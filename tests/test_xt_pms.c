@@ -43,7 +43,7 @@ void tearDown(void)
 
 void test_scan_registers_disk_package(void)
 {
-    TEST_ASSERT_EQUAL_INT(2, (int)xt_pms_scan());        /* calllog + demo_board on disk */
+    TEST_ASSERT_EQUAL_INT(4, (int)xt_pms_scan());        /* calllog + demo_board + rows_test + nav_test on disk */
     const xt_pkg_t * pkg = xt_pms_find("com.xt.calllog");
     TEST_ASSERT_NOT_NULL(pkg);
     TEST_ASSERT_EQUAL_STRING("JSON", xt_pkg_app_type(pkg));
@@ -61,7 +61,7 @@ void test_find_unknown_is_null(void)
 void test_native_registration_is_home(void)
 {
     TEST_ASSERT_TRUE(xt_pms_register_native("com.xt.launcher", "Launcher", "NATIVE", true));
-    TEST_ASSERT_EQUAL_INT(3, (int)xt_pms_scan());        /* native kept + calllog + demo_board */
+    TEST_ASSERT_EQUAL_INT(5, (int)xt_pms_scan());        /* native kept + calllog + demo_board + rows_test + nav_test */
 
     const xt_pkg_t * launcher = xt_pms_find("com.xt.launcher");
     TEST_ASSERT_NOT_NULL(launcher);

@@ -93,6 +93,7 @@ static void compile_handler_step(xt_json_app_t * app, xt_json_handler_t * h,
                     a->kind = XT_JSON_ACT_CALL;
                     a->feature = f;                       /* may be NULL (unknown) */
                     snprintf(a->op, sizeof(a->op), "%s", dot + 1);
+                    a->args = xt_val_obj_get(act, "args");  /* optional $call args */
                     h->count++;
                 }
             }
@@ -122,6 +123,44 @@ static void compile_handler(xt_json_app_t * app, xt_json_widget_t * entry, const
     }
 }
 
+/**
+ * Pick the row template for a source item. A list may declare a single `row`
+ * template (the existing form) or a `rows` map keyed by each item's
+ * `item_type` so different kinds of rows render with different templates
+ * (e.g. a section header vs. a contact row). The `rows[item_type]` entry wins;
+ * otherwise the plain `row` template applies.
+ */
+static const xt_val_t * row_template_for(const xt_val_t * node, const xt_val_t * item)
+{
+    const xt_val_t * rows = node ? xt_val_obj_get(node, "rows") : NULL;
+    if(rows && xt_val_type(rows) == XT_VAL_OBJECT && item
+       && xt_val_type(item) == XT_VAL_OBJECT) {
+        const char * type = xt_val_as_str(xt_val_obj_get(item, "item_type"), NULL);
+        if(type && type[0]) {
+            const xt_val_t * tpl = xt_val_obj_get(rows, type);
+            if(tpl) return tpl;
+        }
+    }
+    return node ? xt_val_obj_get(node, "row") : NULL;
+}
+
+/** Build every row of a resolved list source under `list`. */
+static void build_list_rows(xt_json_app_t * app, const xt_val_t * node, xt_widget_t * list,
+                            const xt_val_t * src, int count, const xt_json_ctx_t * base)
+{
+    if(!src || count <= 0 || !app->ops->list_row) return;
+    for(int i = 0; i < count; i++) {
+        const xt_val_t * item = xt_val_at(src, (size_t)i);
+        const xt_val_t * tpl = row_template_for(node, item);
+        if(!tpl) continue;
+        xt_widget_t * row = app->ops->list_row(list, i);
+        xt_json_ctx_t rctx = *base;
+        rctx.item = item;
+        rctx.symbol_cb = s_symbol_cb;
+        build_node_no_record(app, tpl, row, &rctx);
+    }
+}
+
 /** Re-run a list binding: rebuild rows from a fresh source. */
 static void refresh_list(xt_json_app_t * app, const char * id)
 {
@@ -140,15 +179,7 @@ static void refresh_list(xt_json_app_t * app, const char * id)
         const xt_val_t * src = xt_json_resolve(app, xt_val_obj_get(node, "source"), &ctx, app->pool);
         int count = src && xt_val_type(src) == XT_VAL_ARRAY ? (int)xt_val_len(src) : 0;
         app->ops->list_set_count(w, count);
-        const xt_val_t * row_tpl = xt_val_obj_get(node, "row");
-        if(row_tpl && app->ops->list_row) {
-            for(int i = 0; i < count; i++) {
-                xt_widget_t * row = app->ops->list_row(w, i);
-                xt_json_ctx_t rctx = ctx;
-                rctx.item = xt_val_at(src, (size_t)i);
-                build_node_no_record(app, row_tpl, row, &rctx);
-            }
-        }
+        build_list_rows(app, node, w, src, count, &ctx);
         break;
     }
 }
@@ -171,8 +202,31 @@ static void dispatch_action(xt_json_app_t * app, const xt_json_action_t * a, xt_
         break;
     case XT_JSON_ACT_CALL:
         if(a->feature) {
+            /* Arguments for the feature call: when the action declares `args`
+             * they win (self-describing, e.g. phone.navigation.push
+             * {"package":"..."}); otherwise the event args (e.g. a list
+             * select's {"index":..}) are passed through. Restricting to one
+             * source keeps the args within the op's declared parameter list. */
+            xt_val_t * call_args = app->pool ? xt_val_object(app->pool) : NULL;
+            if(call_args) {
+                if(a->args) {
+                    for(size_t i = 0; i < xt_val_len(a->args); i++) {
+                        const char * key = xt_val_key_at(a->args, i);
+                        if(!key) continue;
+                        const xt_val_t * raw = xt_val_at(a->args, i);
+                        const xt_val_t * resolved = xt_json_resolve(app, raw, ctx, app->pool);
+                        xt_val_obj_set(call_args, key, resolved ? resolved : xt_val_null(app->pool));
+                    }
+                } else if(ctx && ctx->event) {
+                    for(size_t i = 0; i < xt_val_len(ctx->event); i++) {
+                        const char * key = xt_val_key_at(ctx->event, i);
+                        const xt_val_t * v = key ? xt_val_at(ctx->event, i) : NULL;
+                        if(key && v) xt_val_obj_set(call_args, key, v);
+                    }
+                }
+            }
             xt_val_t * out = NULL;
-            xt_feature_call(a->feature, a->op, ctx ? ctx->event : NULL, app->pool, &out);
+            xt_feature_call(a->feature, a->op, call_args, app->pool, &out);
         }
         break;
     default:
@@ -281,16 +335,7 @@ static xt_widget_t * build_node_internal(xt_json_app_t * app, const xt_val_t * n
         const xt_val_t * src = xt_json_resolve(app, src_node, ctx, app->pool);
         int count = src && xt_val_type(src) == XT_VAL_ARRAY ? (int)xt_val_len(src) : 0;
         if(app->ops->list_set_count) app->ops->list_set_count(w, count);
-
-        const xt_val_t * row_tpl = xt_val_obj_get(node, "row");
-        if(row_tpl && app->ops->list_row) {
-            for(int i = 0; i < count; i++) {
-                xt_widget_t * row = app->ops->list_row(w, i);
-                xt_json_ctx_t rctx = *ctx;
-                rctx.item = xt_val_at(src, (size_t)i);
-                build_node_no_record(app, row_tpl, row, &rctx);
-            }
-        }
+        build_list_rows(app, node, w, src, count, ctx);
         return w;
     }
 
