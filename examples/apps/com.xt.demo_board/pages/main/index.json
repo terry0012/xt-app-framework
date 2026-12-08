@@ -1,0 +1,17 @@
+{"format_version":1,
+ "state":{"active":{"type":"bool","initial":true}},
+ "view":{"kind":"column","children":[
+   {"kind":"label","text":"Demo Board"},
+   {"kind":"label","id":"active_hint","text":"Hello from a pure JSON app",
+    "visible":{"$state":"active"}},
+   {"kind":"label","text":"Toggle (pure UI $set only, no feature):"},
+   {"kind":"label","id":"toggle_btn","text":"STOP / START",
+    "selected":{"$state":"active"},
+    "on":{"click":{"$set":{"path":"active","value":{"$not":["$state","active"]}}}}},
+   {"kind":"list","id":"items",
+    "source":{"$lit":[{"name":"Alpha","n":1},{"name":"Beta","n":2},{"name":"Gamma","n":3}]},
+    "row":{"kind":"row","children":[
+      {"kind":"label","text":{"$item":"name"}},
+      {"kind":"label","text":"","alert":true}
+    ]}}
+ ]}}

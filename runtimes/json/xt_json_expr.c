@@ -119,6 +119,13 @@ const xt_val_t * xt_json_resolve(xt_json_app_t * app, const xt_val_t * node, xt_
         }
         return res;
     }
+    if(strcmp(op, "$not") == 0) {
+        /* {"$not":[expr]} -> boolean inversion. */
+        const xt_val_t * a = (arg && xt_val_type(arg) == XT_VAL_ARRAY) ? xt_val_at(arg, 0) : arg;
+        const xt_val_t * v = a ? xt_json_resolve(app, a, ctx, scratch) : NULL;
+        bool b = v ? xt_val_as_bool(v, false) : false;
+        return xt_val_bool(scratch, !b);
+    }
     if(strcmp(op, "$map") == 0) {
         /* {"$map":[ <value>, {k1:r1, k2:r2} ]} -> mapped string */
         const xt_val_t * val = (arg && xt_val_type(arg) == XT_VAL_ARRAY) ? xt_val_at(arg, 0) : NULL;
